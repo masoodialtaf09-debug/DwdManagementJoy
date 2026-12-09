@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Relay</title>
+<title>DwdManagementJoy</title>
 <style>
 :root{--bg:#EDF0F2;--panel:#fff;--ink:#172033;--mute:#566074;--line:#C9D1DB;--acc:#0B6E6E;--accink:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0)}
 @media(prefers-color-scheme:dark){:root{--bg:#0F1620;--panel:#172130;--ink:#E6EBF2;--mute:#9AA6B8;--line:#2C3A4E;--acc:#4FC3B8;--accink:#0B1A1A}}
@@ -13,13 +13,13 @@ textarea{min-height:76px}label{font-weight:700;display:grid;gap:4px}.chk{display
 button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 16px;background:var(--acc);color:var(--accink);cursor:pointer}button.g{background:transparent;color:var(--ink);border:1px solid var(--line)}button:disabled{opacity:.5}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,Menlo,monospace}
-.mute{color:var(--mute)}.err{color:#B3261E}.hide{display:none}ul{list-style:none;padding:0;margin:0}li button{width:100%;text-align:left;margin-bottom:6px}
+.cards{display:grid;gap:10px}.svc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:6px}.svc.on{border-color:var(--acc)}.svc b{font-size:1.02rem}.mute{color:var(--mute)}.err{color:#B3261E}.hide{display:none}ul{list-style:none;padding:0;margin:0}li button{width:100%;text-align:left;margin-bottom:6px}
 </style></head><body><main>
-<div class="row"><h1>Relay</h1><div id="bar" class="hide"><span id="cr" class="mute"></span> <button class="g" id="buy">Buy credits</button> <button class="g" id="out">Sign out</button></div></div>
+<div class="row"><h1>DwdManagementJoy</h1><div id="bar" class="hide"><span id="cr" class="mute"></span> <button class="g" id="buy">Buy credits</button> <button class="g" id="out">Sign out</button></div></div>
 <p class="mute">Six AI models work on your project in a loop and Claude writes the final version.</p>
 <p id="msg" class="err" role="alert"></p>
 
-<form id="auth" class="card hide"><label>Email<input type="email" id="em" required autocomplete="email"></label>
+<form id="auth" class="card hide"><p class="mute" style="margin:0">Sign in or create an account to run projects. You get 3 free runs every month.</p><label>Email<input type="email" id="em" required autocomplete="email"></label>
 <label>Password<input type="password" id="pw" required minlength="8" autocomplete="current-password"></label>
 <div class="row"><button type="submit">Sign in</button><button type="button" class="g" id="up">Create account</button></div></form>
 
@@ -31,8 +31,10 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px s
 <label>Constraints (optional)<input type="text" id="con" maxlength="300"></label>
 <div id="needs"></div>
 <label>Review rounds<select id="rounds"><option>1</option><option selected>2</option><option>3</option></select></label>
-<div class="row"><button type="submit" id="go">Run project (1 credit)</button></div></form>
+<p id="will" class="mute"></p><div class="row"><button type="submit" id="go">Run project</button></div></form>
 
+<section id="svc" class="hide"><h2>Plans and services</h2><p id="free" class="mute"></p><div id="cards" class="cards"></div>
+<div class="row" style="margin-top:10px"><button class="g" id="portal">Manage billing</button></div></section>
 <section id="live" class="hide"><h2 id="lt">Progress</h2><pre id="log"></pre><div id="res" class="hide"><h2>Final version</h2><pre id="fin"></pre>
 <div class="row"><button class="g" id="cp">Copy</button><button class="g" id="dl">Download .md</button></div></div></section>
 <section id="hist" class="hide"><h2>Saved runs</h2><ul id="list"></ul></section>
@@ -45,17 +47,20 @@ $("#needs").innerHTML=NEEDS.map(([v,t])=>`<label class="chk"><input type="checkb
 const say=m=>$("#msg").textContent=m||"";
 async function api(p,o={}){const r=await fetch("/api/"+p,{...o,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})}});
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||"Something went wrong.");return j}
-async function init(){cfg=await (await fetch("/api/config")).json();
+async function init(){
+ try{cfg=await (await fetch("/api/config")).json()}catch(e){say("This page needs its app server. Open it from your DwdManagementJoy web address on Render, not as a saved file or from a static site.");return}
  if(cfg.dev){return start()}
+ if(!window.supabase){say("Sign-in could not load. Check your connection and reload.");$("#auth").classList.remove("hide");return}
  sb=supabase.createClient(cfg.supabaseUrl,cfg.anonKey);
  sb.auth.onAuthStateChange((_e,s)=>{token=s?s.access_token:"";s?start():stop()});
  const{data}=await sb.auth.getSession();if(!data.session)$("#auth").classList.remove("hide")}
-function stop(){["app","bar","hist","live"].forEach(i=>$("#"+i).classList.add("hide"));$("#auth").classList.remove("hide")}
-async function start(){$("#auth").classList.add("hide");["app","bar","hist"].forEach(i=>$("#"+i).classList.remove("hide"));
+function stop(){["app","bar","hist","svc","live"].forEach(i=>$("#"+i).classList.add("hide"));$("#auth").classList.remove("hide")}
+async function start(){$("#auth").classList.add("hide");["app","bar","hist","svc"].forEach(i=>$("#"+i).classList.remove("hide"));
  $("#out").classList.toggle("hide",cfg.dev);$("#buy").classList.toggle("hide",!cfg.billing);
  if(location.search.includes("paid=1"))say("Payment received. Credits appear in a few seconds.");
+ if(location.search.includes("joined="))say("Payment received. Your service shows as active in a few seconds.");
  refresh()}
-async function refresh(){try{const m=await api("me");$("#cr").textContent=cfg.dev?"Dev mode":m.credits+" credits";
+async function refresh(){try{const m=await api("me");await loadPlan();$("#cr").textContent=cfg.dev?"Dev mode":m.credits+" credits";
  const l=await api("runs");$("#list").innerHTML="";l.forEach(r=>{const li=document.createElement("li"),b=document.createElement("button");b.className="g";
  b.textContent=`${r.name} (${r.status})`;b.onclick=()=>watch(r.id);li.appendChild(b);$("#list").appendChild(li)})}catch(e){say(e.message)}}
 $("#auth").onsubmit=async e=>{e.preventDefault();say();const{error}=await sb.auth.signInWithPassword({email:$("#em").value,password:$("#pw").value});if(error)say(error.message)};
@@ -70,5 +75,21 @@ function watch(id){clearInterval(timer);$("#live").classList.remove("hide");$("#
   if(r.status!=="running"){clearInterval(timer);refresh();if(r.final){$("#fin").textContent=r.final;$("#res").classList.remove("hide");
    $("#cp").onclick=()=>navigator.clipboard.writeText(r.final);$("#dl").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([r.final],{type:"text/markdown"}));a.download=r.name.replace(/\W+/g,"-")+".md";a.click()}}}}catch(e){clearInterval(timer);say(e.message)}};
  tick();timer=setInterval(tick,2500)}
+async function loadPlan(){const p=await api("plan");
+ $("#free").textContent=cfg.dev?"Free plan (dev mode).":`Free plan: ${p.free_left} of ${p.free_runs} free runs left this month, with fast models and 1 review round. Join a service to unlock more.`;
+ const on=p.services.filter(s=>s.status==="active");
+ $("#will").textContent=on.length?"This run uses: "+on.map(s=>s.title).join(", ")+".":"This run uses the free setup.";
+ const rv=on.some(s=>s.id==="review");$("#rounds").disabled=!rv;if(!rv)$("#rounds").value="1";
+ const box=$("#cards");box.innerHTML="";
+ p.services.forEach(s=>{const d=document.createElement("div");d.className="svc"+(s.status==="active"?" on":"");
+  const t=document.createElement("b");t.textContent=s.title+" · "+s.price;const b=document.createElement("span");b.className="mute";b.textContent=s.blurb;
+  const st=document.createElement("span");st.className="mute";st.textContent=s.status==="none"?"Not joined":(s.status==="active"?"Active":"Paused")+` · ${s.used}/${s.cap} runs this month`;
+  const btn=document.createElement("button");
+  if(s.status==="none"){btn.textContent=s.buyable?"Join & pay":"Coming soon";btn.disabled=!s.buyable;
+   btn.onclick=async()=>{btn.disabled=true;try{const r=await api("services/"+s.id+"/checkout",{method:"POST"});if(r.url)location=r.url;else loadPlan()}catch(e){say(e.message);btn.disabled=false}}}
+  else{const on=s.status==="active";btn.textContent=on?"Pause":"Activate";if(on)btn.className="g";
+   btn.onclick=async()=>{btn.disabled=true;try{await api("services/"+s.id+"/toggle",{method:"POST",body:JSON.stringify({active:!on})});loadPlan()}catch(e){say(e.message);btn.disabled=false}}}
+  [t,b,st,btn].forEach(x=>d.appendChild(x));box.appendChild(d)})}
+$("#portal").onclick=async()=>{try{location=(await api("billing-portal",{method:"POST"})).url}catch(e){say(e.message)}};
 init();
 </script></main></body></html>
